@@ -1,6 +1,8 @@
 # Live Continuous Speedtest
 
-Giao diện web **Speedtest nền tối có đồng hồ kim đo trực tiếp** (lấy cảm hứng từ Ookla Speedtest), chạy hoàn toàn bằng **Python tiêu chuẩn (không cần cài thư viện ngoài)**.
+🌐 **Dùng trực tiếp trên web (không cần cài đặt):** https://trungttoong.github.io/live-continuous-speedtest/
+
+Giao diện web **Speedtest nền tối có đồng hồ kim đo trực tiếp** (lấy cảm hứng từ Ookla Speedtest), chạy ngay trên trình duyệt (GitHub Pages) hoặc chạy local bằng **Python tiêu chuẩn (không cần cài thư viện ngoài)**.
 
 ## Tính năng
 - **Đồng hồ kim đo trực tiếp (realtime SSE)** theo tốc độ tải thực tế khi đang đo Download (xanh cyan) và Upload (tím).

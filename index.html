@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Live Continuous Speedtest</title>
+<style>
+  :root {
+    --bg: #0b0d14;
+    --card: #121521;
+    --track: #25293d;
+    --cyan: #2de2e6;
+    --cyan-deep: #1594e5;
+    --purple: #b86bff;
+    --purple-deep: #6b4ce6;
+    --yellow: #f4d03f;
+    --text: #eef1f7;
+    --muted: #8b92a8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 16px 36px;
+  }
+  .top-accent {
+    position: fixed;
+    top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, #1594e5, #2de2e6, #b86bff);
+    z-index: 10;
+  }
+  .panel {
+    width: 100%;
+    max-width: 720px;
+    background: var(--card);
+    border-radius: 16px;
+    padding: 28px 24px 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.55);
+    border: 1px solid rgba(255,255,255,0.05);
+  }
+  .metrics-top {
+    display: flex;
+    justify-content: center;
+    gap: 56px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  .metric-box { text-align: center; min-width: 140px; }
+  .metric-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+    color: #cfd5e6;
+  }
+  .metric-label span.unit { color: var(--muted); font-weight: 400; letter-spacing: 0; }
+  .icon-circle {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .ic-dl { border: 1.5px solid var(--cyan); color: var(--cyan); }
+  .ic-ul { border: 1.5px solid var(--purple); color: var(--purple); }
+  .ic-ping { border: 1.5px solid var(--yellow); color: var(--yellow); }
+  .metric-val {
+    font-size: 32px;
+    font-weight: 300;
+    margin-top: 6px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    letter-spacing: -0.02em;
+  }
+  .metric-val.dim { color: var(--muted); }
+
+  .ping-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 22px;
+    font-size: 14px;
+    color: #cfd5e6;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  .ping-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ping-title { color: var(--muted); font-size: 13px; }
+
+  .quality-row {
+    display: flex;
+    justify-content: center;
+    gap: 28px;
+    margin-bottom: 10px;
+  }
+  .q-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+  }
+  .q-item svg { width: 32px; height: 26px; stroke: #9aa2b8; fill: none; stroke-width: 1.6; }
+  .dots { display: flex; gap: 4px; }
+  .dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: #30364c;
+    transition: background 0.3s;
+  }
+  .dot.on { background: #b8c2db; }
+
+  .gauge-wrap {
+    position: relative;
+    width: 340px;
+    max-width: 100%;
+    height: 280px;
+    margin: 0 auto 8px;
+  }
+  .gauge-svg { width: 100%; height: 100%; overflow: visible; }
+  .gauge-readout {
+    position: absolute;
+    left: 0; right: 0;
+    bottom: 22px;
+    text-align: center;
+    pointer-events: none;
+  }
+  .gauge-num {
+    font-size: 46px;
+    font-weight: 300;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.05;
+  }
+  .gauge-sub {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .phase-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--cyan);
+    background: rgba(45, 226, 230, 0.08);
+    border: 1px solid rgba(45, 226, 230, 0.25);
+    padding: 4px 12px;
+    border-radius: 999px;
+  }
+  .phase-pill.upload {
+    color: var(--purple);
+    background: rgba(184, 107, 255, 0.1);
+    border-color: rgba(184, 107, 255, 0.3);
+  }
+  .phase-pill.cooldown {
+    color: var(--muted);
+    background: rgba(255,255,255,0.04);
+    border-color: rgba(255,255,255,0.1);
+  }
+  .pulse-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: currentColor;
+    animation: pulse 1.1s infinite ease-in-out;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.7); } }
+
+  .meta-footer {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 32px;
+    margin-top: 14px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255,255,255,0.06);
+    flex-wrap: wrap;
+  }
+  .meta-side { display: flex; align-items: center; gap: 12px; }
+  .meta-side.left { text-align: right; }
+  .meta-side.right { text-align: left; }
+  .meta-name { font-size: 15px; font-weight: 500; color: var(--text); }
+  .meta-sub { font-size: 12px; color: var(--muted); margin-top: 2px; word-break: break-all; }
+  .meta-badge {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.2);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--muted); flex-shrink: 0;
+  }
+
+  .controls {
+    width: 100%;
+    max-width: 720px;
+    margin-top: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: var(--card);
+    border: 1px solid rgba(255,255,255,0.05);
+    border-radius: 12px;
+    padding: 12px 16px;
+  }
+  .ctrl-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button, select {
+    background: #1b2033;
+    color: var(--text);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  button:hover, select:hover { border-color: var(--cyan); }
+  button.primary {
+    background: linear-gradient(135deg, #1594e5, #2de2e6);
+    color: #081018;
+    font-weight: 600;
+    border: none;
+  }
+  button.dl-btn {
+    background: rgba(45, 226, 230, 0.12);
+    border-color: rgba(45, 226, 230, 0.45);
+    color: var(--cyan);
+    font-weight: 600;
+  }
+  button.ul-btn {
+    background: rgba(184, 107, 255, 0.14);
+    border-color: rgba(184, 107, 255, 0.45);
+    color: var(--purple);
+    font-weight: 600;
+  }
+  button.danger {
+    background: rgba(255, 86, 112, 0.15);
+    border-color: rgba(255, 86, 112, 0.45);
+    color: #ff7a8f;
+  }
+
+  .history-card {
+    width: 100%;
+    max-width: 720px;
+    margin-top: 14px;
+    background: var(--card);
+    border: 1px solid rgba(255,255,255,0.05);
+    border-radius: 12px;
+    padding: 14px 18px;
+    overflow-x: auto;
+  }
+  .history-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+  .hist-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hist-table th {
+    text-align: left;
+    color: var(--muted);
+    font-weight: 500;
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+  }
+  .hist-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+  }
+  .c-dl { color: var(--cyan); }
+  .c-ul { color: var(--purple); }
+  .c-ping { color: var(--yellow); }
+</style>
+</head>
+<body>
+<div class="top-accent"></div>
+
+<div class="panel">
+  <div class="metrics-top">
+    <div class="metric-box">
+      <div class="metric-label">
+        <span class="icon-circle ic-dl">↓</span>
+        DOWNLOAD <span class="unit unit-lbl">MB/s</span>
+      </div>
+      <div id="dlVal" class="metric-val dim">— —</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-label">
+        <span class="icon-circle ic-ul">↑</span>
+        UPLOAD <span class="unit unit-lbl">MB/s</span>
+      </div>
+      <div id="ulVal" class="metric-val dim">— —</div>
+    </div>
+  </div>
+
+  <div class="ping-row">
+    <span class="ping-title">Ping ms</span>
+    <span class="ping-item" title="Idle Ping">
+      <span class="icon-circle ic-ping">⚡</span>
+      <span id="pingIdle">—</span>
+    </span>
+    <span class="ping-item" title="Download Loaded Ping">
+      <span class="icon-circle ic-dl">↓</span>
+      <span id="pingDl">—</span>
+    </span>
+    <span class="ping-item" title="Upload Loaded Ping">
+      <span class="icon-circle ic-ul">↑</span>
+      <span id="pingUl">—</span>
+    </span>
+  </div>
+
+  <div class="quality-row">
+    <div class="q-item" title="Web Browsing">
+      <svg viewBox="0 0 32 24"><rect x="2" y="2" width="28" height="20" rx="2"/><line x1="2" y1="8" x2="30" y2="8"/><path d="M16 12l4 8 1.5-3 3-1.5z"/></svg>
+      <div class="dots" id="qWeb"></div>
+    </div>
+    <div class="q-item" title="Gaming">
+      <svg viewBox="0 0 32 24"><path d="M6 16l2-8a4 4 0 0 1 4-3h8a4 4 0 0 1 4 3l2 8a3 3 0 0 1-5 2l-2-2h-6l-2 2a3 3 0 0 1-5-2z"/><line x1="11" y1="10" x2="11" y2="14"/><line x1="9" y1="12" x2="13" y2="12"/><circle cx="21" cy="11" r="1"/><circle cx="23" cy="13" r="1"/></svg>
+      <div class="dots" id="qGame"></div>
+    </div>
+    <div class="q-item" title="Video Streaming">
+      <svg viewBox="0 0 32 24"><rect x="2" y="3" width="28" height="18" rx="2"/><polygon points="13,8 21,12 13,16"/></svg>
+      <div class="dots" id="qVideo"></div>
+    </div>
+    <div class="q-item" title="Video Calls">
+      <svg viewBox="0 0 32 24"><rect x="2" y="3" width="28" height="18" rx="2"/><circle cx="13" cy="10" r="3"/><path d="M8 18c0-3 2.5-4.5 5-4.5s5 1.5 5 4.5"/><rect x="21" y="7" width="6" height="5" rx="1"/></svg>
+      <div class="dots" id="qCall"></div>
+    </div>
+  </div>
+
+  <div class="gauge-wrap">
+    <svg class="gauge-svg" viewBox="0 0 340 280">
+      <defs>
+        <linearGradient id="gradDl" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#1594e5" />
+          <stop offset="100%" stop-color="#48f5e6" />
+        </linearGradient>
+        <linearGradient id="gradUl" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#6b4ce6" />
+          <stop offset="100%" stop-color="#d285ff" />
+        </linearGradient>
+        <linearGradient id="needleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="rgba(255,255,255,0)" />
+          <stop offset="100%" stop-color="#d7deef" />
+        </linearGradient>
+        <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="4" result="blur" />
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <path id="trackArc" fill="none" stroke="#25293d" stroke-width="22" stroke-linecap="butt" />
+      <path id="activeArc" fill="none" stroke="url(#gradDl)" stroke-width="22" stroke-linecap="butt" filter="url(#glow)" />
+      <g id="tickLabels" font-size="13" fill="#9ea6be" font-weight="500" text-anchor="middle"></g>
+      <g id="needleGroup" transform="translate(170, 170) rotate(135)">
+        <polygon points="0,-6 112,-3 112,3 0,6" fill="url(#needleGrad)" />
+      </g>
+    </svg>
+
+    <div class="gauge-readout">
+      <div id="gaugeNum" class="gauge-num">0.00</div>
+      <div class="gauge-sub">
+        <span id="gaugeIcon" class="icon-circle ic-dl" style="width:16px;height:16px;font-size:10px;">↓</span>
+        <span class="unit-lbl">MB/s</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="text-align:center;margin-top:-6px;margin-bottom:8px;">
+    <span id="phasePill" class="phase-pill"><span class="pulse-dot"></span><span id="phaseText">Đang khởi động...</span></span>
+  </div>
+
+  <div class="meta-footer">
+    <div class="meta-side left">
+      <div>
+        <div id="ispName" class="meta-name">Đang nhận diện...</div>
+        <div id="ipAddr" class="meta-sub">---</div>
+      </div>
+      <div class="meta-badge">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.5-7 8-7s8 3 8 7"/>
+        </svg>
+      </div>
+    </div>
+    <div class="meta-side right">
+      <div class="meta-badge">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/>
+        </svg>
+      </div>
+      <div>
+        <div id="srvName" class="meta-name">Cloudflare Edge</div>
+        <div id="srvLoc" class="meta-sub">---</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="ctrl-group">
+    <button id="toggleBtn" class="danger" onclick="toggleContinuous()">⏸ Tạm dừng</button>
+    <button class="primary" onclick="triggerRun('both')">⚡ Đo cả hai</button>
+    <button class="dl-btn" onclick="triggerRun('download')">↓ Đo Download</button>
+    <button class="ul-btn" onclick="triggerRun('upload')">↑ Đo Upload</button>
+  </div>
+  <div class="ctrl-group">
+    <span style="font-size:13px;color:var(--muted);">Lặp:</span>
+    <select id="modeSel" onchange="loopMode = this.value">
+      <option value="both" selected>Cả hai</option>
+      <option value="download">Chỉ Download</option>
+      <option value="upload">Chỉ Upload</option>
+    </select>
+    <span style="font-size:13px;color:var(--muted);">Đơn vị:</span>
+    <select id="unitSel" onchange="setUnit(this.value)">
+      <option value="MBs" selected>MB/s</option>
+      <option value="Mbps">Mbps</option>
+    </select>
+    <span style="font-size:13px;color:var(--muted);">Nghỉ:</span>
+    <select id="intervalSel" onchange="setIntervalSec(this.value)">
+      <option value="0" selected>Không nghỉ (0s)</option>
+      <option value="5">5s</option>
+      <option value="15">15s</option>
+      <option value="30">30s</option>
+      <option value="60">60s</option>
+      <option value="300">5p</option>
+    </select>
+  </div>
+</div>
+
+<div class="history-card">
+  <div class="history-header">
+    <span>Lịch sử đo gần nhất</span>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span id="avgSummary">—</span>
+      <button onclick="exportCSV()" style="padding:4px 10px;font-size:12px;">⬇ Xuất CSV</button>
+    </div>
+  </div>
+  <table class="hist-table">
+    <thead>
+      <tr>
+        <th>Thời gian</th>
+        <th>Ping (ms)</th>
+        <th>Download (<span class="unit-lbl">MB/s</span>)</th>
+        <th>Upload (<span class="unit-lbl">MB/s</span>)</th>
+        <th>Trạng thái</th>
+      </tr>
+    </thead>
+    <tbody id="histBody"></tbody>
+  </table>
+</div>
+
+<script>
+const DOWNLOAD_BYTES = 25_000_000;
+const UPLOAD_BYTES = 10_000_000;
+const CX = 170, CY = 170, R = 132;
+const START_DEG = 135, SWEEP_DEG = 270;
+const TICKS_MBPS = [0, 5, 10, 50, 100, 250, 500, 750, 1000];
+const TICKS_MBS  = [0, 1, 2, 5, 10, 25, 50, 100, 125];
+
+let currentUnit = localStorage.getItem("st_unit") || "MBs";
+let continuous = true;
+let loopMode = "both";
+let intervalSec = 0;
+let pendingMode = null;
+let currentAbort = null;
+let currentXhr = null;
+let sleepResolver = null;
+let historyData = [];
+
+try {
+  historyData = JSON.parse(localStorage.getItem("st_history") || "[]").slice(-30);
+} catch { historyData = []; }
+
+const state = {
+  phase: "idle",
+  countdown: 0,
+  liveMbps: 0,
+  dlMbps: null,
+  ulMbps: null,
+  pingIdle: null,
+  pingDl: null,
+  pingUl: null,
+};
+
+function unitLabel() { return currentUnit === "MBs" ? "MB/s" : "Mbps"; }
+function convertVal(mbps) { return mbps == null ? null : (currentUnit === "MBs" ? mbps / 8 : mbps); }
+function activeTicks() { return currentUnit === "MBs" ? TICKS_MBS : TICKS_MBPS; }
+
+function polar(cx, cy, r, deg) {
+  const rad = (deg * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+function arcPath(cx, cy, r, startDeg, endDeg) {
+  const s = polar(cx, cy, r, startDeg);
+  const e = polar(cx, cy, r, endDeg);
+  const large = (endDeg - startDeg) > 180 ? 1 : 0;
+  return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
+}
+function valToFraction(val) {
+  const ticks = activeTicks();
+  const maxVal = ticks[ticks.length - 1];
+  if (!val || val <= 0) return 0;
+  if (val >= maxVal) return 1;
+  const segCount = ticks.length - 1;
+  for (let i = 0; i < segCount; i++) {
+    if (val <= ticks[i + 1]) {
+      const frac = (val - ticks[i]) / (ticks[i + 1] - ticks[i]);
+      return (i + frac) / segCount;
+    }
+  }
+  return 1;
+}
+function renderTicks() {
+  const tickG = document.getElementById("tickLabels");
+  tickG.innerHTML = "";
+  const ticks = activeTicks();
+  ticks.forEach((val, idx) => {
+    const deg = START_DEG + (idx / (ticks.length - 1)) * SWEEP_DEG;
+    const p = polar(CX, CY, R - 30, deg);
+    const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    t.setAttribute("x", p.x.toFixed(1));
+    t.setAttribute("y", (p.y + 4).toFixed(1));
+    t.textContent = val;
+    tickG.appendChild(t);
+  });
+}
+
+document.getElementById("trackArc").setAttribute("d", arcPath(CX, CY, R, START_DEG, START_DEG + SWEEP_DEG));
+document.getElementById("unitSel").value = currentUnit;
+document.querySelectorAll(".unit-lbl").forEach(el => el.textContent = unitLabel());
+renderTicks();
+
+let displayedVal = 0;
+let targetVal = 0;
+let gaugeMode = "download";
+
+function animateGauge() {
+  displayedVal += (targetVal - displayedVal) * 0.18;
+  if (Math.abs(targetVal - displayedVal) < 0.005) displayedVal = targetVal;
+  const frac = valToFraction(displayedVal);
+  const angle = START_DEG + frac * SWEEP_DEG;
+  const activeEl = document.getElementById("activeArc");
+  activeEl.setAttribute("d", frac > 0.002 ? arcPath(CX, CY, R, START_DEG, angle) : "");
+  activeEl.setAttribute("stroke", gaugeMode === "upload" ? "url(#gradUl)" : "url(#gradDl)");
+  document.getElementById("needleGroup").setAttribute("transform", `translate(${CX}, ${CY}) rotate(${angle.toFixed(2)})`);
+  document.getElementById("gaugeNum").textContent = displayedVal.toFixed(2);
+  requestAnimationFrame(animateGauge);
+}
+requestAnimationFrame(animateGauge);
+
+function renderDots(elId, count) {
+  let html = "";
+  for (let i = 1; i <= 5; i++) html += `<span class="dot ${i <= count ? 'on' : ''}"></span>`;
+  document.getElementById(elId).innerHTML = html;
+}
+function updateQuality(dl, ul, ping) {
+  const d = dl || 0, u = ul || 0, p = ping || 999;
+  renderDots("qWeb",   d >= 25 ? 5 : d >= 10 ? 4 : d >= 5 ? 3 : d > 0 ? 2 : 0);
+  renderDots("qGame",  (p <= 30 && d >= 15) ? 5 : (p <= 60 && d >= 10) ? 4 : p <= 100 ? 3 : d > 0 ? 2 : 0);
+  renderDots("qVideo", d >= 35 ? 5 : d >= 20 ? 4 : d >= 10 ? 3 : d > 0 ? 2 : 0);
+  renderDots("qCall",  (u >= 10 && p <= 70) ? 5 : (u >= 5 && p <= 100) ? 4 : u >= 2 ? 3 : u > 0 ? 2 : 0);
+}
+
+function renderUI() {
+  gaugeMode = state.phase === "upload" ? "upload" : "download";
+  targetVal = convertVal(state.liveMbps || 0) || 0;
+
+  const dlEl = document.getElementById("dlVal");
+  if (state.dlMbps != null) {
+    dlEl.textContent = convertVal(state.dlMbps).toFixed(2);
+    dlEl.classList.remove("dim");
+  } else {
+    dlEl.textContent = "— —";
+    dlEl.classList.add("dim");
+  }
+
+  const ulEl = document.getElementById("ulVal");
+  if (state.ulMbps != null) {
+    ulEl.textContent = convertVal(state.ulMbps).toFixed(2);
+    ulEl.classList.remove("dim");
+  } else {
+    ulEl.textContent = "— —";
+    ulEl.classList.add("dim");
+  }
+
+  document.getElementById("pingIdle").textContent = state.pingIdle != null ? Math.round(state.pingIdle) : "—";
+  document.getElementById("pingDl").textContent = state.pingDl != null ? Math.round(state.pingDl) : "—";
+  document.getElementById("pingUl").textContent = state.pingUl != null ? Math.round(state.pingUl) : "—";
+
+  const gIcon = document.getElementById("gaugeIcon");
+  if (gaugeMode === "upload") {
+    gIcon.className = "icon-circle ic-ul";
+    gIcon.textContent = "↑";
+  } else {
+    gIcon.className = "icon-circle ic-dl";
+    gIcon.textContent = "↓";
+  }
+
+  const pill = document.getElementById("phasePill");
+  const pTxt = document.getElementById("phaseText");
+  pill.className = "phase-pill";
+  if (state.phase === "ping") pTxt.textContent = "Đang đo Ping...";
+  else if (state.phase === "download") pTxt.textContent = "Đang đo Download...";
+  else if (state.phase === "upload") { pill.classList.add("upload"); pTxt.textContent = "Đang đo Upload..."; }
+  else if (state.phase === "cooldown") { pill.classList.add("cooldown"); pTxt.textContent = `Lần đo tiếp theo sau ${state.countdown}s`; }
+  else { pill.classList.add("cooldown"); pTxt.textContent = "Đang tạm dừng"; }
+
+  const tBtn = document.getElementById("toggleBtn");
+  if (continuous) { tBtn.className = "danger"; tBtn.textContent = "⏸ Tạm dừng"; }
+  else { tBtn.className = "primary"; tBtn.textContent = "▶ Tự động đo"; }
+
+  updateQuality(state.dlMbps, state.ulMbps, state.pingIdle);
+  renderHistory();
+}
+
+function renderHistory() {
+  const hist = historyData.slice().reverse().slice(0, 12);
+  document.getElementById("histBody").innerHTML = hist.map(r => `
+    <tr>
+      <td>${r.time}</td>
+      <td class="c-ping">${r.ping != null ? r.ping.toFixed(1) : "—"}</td>
+      <td class="c-dl">${r.dl != null ? convertVal(r.dl).toFixed(2) : "—"}</td>
+      <td class="c-ul">${r.ul != null ? convertVal(r.ul).toFixed(2) : "—"}</td>
+      <td>${r.status}</td>
+    </tr>
+  `).join("");
+
+  const vDl = historyData.map(r => r.dl).filter(v => v != null);
+  const vUl = historyData.map(r => r.ul).filter(v => v != null);
+  if (vDl.length || vUl.length) {
+    const avgDl = vDl.length ? convertVal(vDl.reduce((a, b) => a + b, 0) / vDl.length).toFixed(2) : "—";
+    const avgUl = vUl.length ? convertVal(vUl.reduce((a, b) => a + b, 0) / vUl.length).toFixed(2) : "—";
+    document.getElementById("avgSummary").textContent = `TB (${historyData.length} lần): ↓ ${avgDl} ${unitLabel()} | ↑ ${avgUl} ${unitLabel()}`;
+  }
+}
+
+function setUnit(u) {
+  currentUnit = u;
+  localStorage.setItem("st_unit", u);
+  document.querySelectorAll(".unit-lbl").forEach(el => el.textContent = unitLabel());
+  renderTicks();
+  displayedVal = 0;
+  renderUI();
+}
+function setIntervalSec(v) {
+  intervalSec = parseInt(v, 10) || 0;
+  if (intervalSec === 0 && sleepResolver) sleepResolver();
+}
+function abortCurrent() {
+  if (currentAbort) { currentAbort.abort(); currentAbort = null; }
+  if (currentXhr) { currentXhr.abort(); currentXhr = null; }
+  if (sleepResolver) { sleepResolver(); sleepResolver = null; }
+}
+function toggleContinuous() {
+  continuous = !continuous;
+  if (!continuous) abortCurrent();
+  else if (sleepResolver) sleepResolver();
+  renderUI();
+}
+function triggerRun(mode) {
+  pendingMode = mode;
+  abortCurrent();
+}
+function exportCSV() {
+  const rows = [["timestamp", "ping_ms", "download_mbps", "upload_mbps", "download_MBs", "upload_MBs", "status"]];
+  historyData.forEach(r => rows.push([
+    r.fullTime || r.time,
+    r.ping ?? "",
+    r.dl ?? "",
+    r.ul ?? "",
+    r.dl != null ? (r.dl / 8).toFixed(2) : "",
+    r.ul != null ? (r.ul / 8).toFixed(2) : "",
+    r.status
+  ]));
+  const blob = new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "speedtest_log.csv";
+  a.click();
+}
+
+function sleep(ms) {
+  return new Promise(res => {
+    const id = setTimeout(() => { sleepResolver = null; res(); }, ms);
+    sleepResolver = () => { clearTimeout(id); sleepResolver = null; res(); };
+  });
+}
+
+async function singlePing(signal) {
+  const t0 = performance.now();
+  try {
+    const resp = await fetch(`https://speed.cloudflare.com/__down?bytes=0&r=${Math.random()}`, {
+      cache: "no-store",
+      signal,
+    });
+    await resp.arrayBuffer();
+    return performance.now() - t0;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchMeta() {
+  try {
+    const resp = await fetch(`https://speed.cloudflare.com/__down?bytes=0&r=${Math.random()}`, { cache: "no-store" });
+    const ip = resp.headers.get("cf-meta-ip") || "---";
+    const colo = resp.headers.get("cf-meta-colo") || "Edge";
+    const city = resp.headers.get("cf-meta-city") || "";
+    const country = resp.headers.get("cf-meta-country") || "";
+    const asn = resp.headers.get("cf-meta-asn");
+    document.getElementById("ipAddr").textContent = ip;
+    document.getElementById("ispName").textContent = asn ? `AS${asn}` : "Your Network";
+    document.getElementById("srvName").textContent = `Cloudflare ${colo}`;
+    document.getElementById("srvLoc").textContent = [city, country].filter(Boolean).join(", ") || "Auto";
+  } catch {}
+}
+
+async function measureIdlePing(signal) {
+  const samples = [];
+  for (let i = 0; i < 4; i++) {
+    if (signal.aborted) return null;
+    const p = await singlePing(signal);
+    if (p != null) samples.push(p);
+  }
+  if (!samples.length) return null;
+  samples.sort((a, b) => a - b);
+  if (samples.length >= 3) samples.pop();
+  return Math.round((samples.reduce((a, b) => a + b, 0) / samples.length) * 10) / 10;
+}
+
+async function measureDownload(signal) {
+  const loadedPings = [];
+  let pingActive = true;
+  const pingLoop = (async () => {
+    while (pingActive && !signal.aborted) {
+      const p = await singlePing(signal);
+      if (p != null) {
+        loadedPings.push(p);
+        state.pingDl = Math.round(loadedPings.reduce((a, b) => a + b, 0) / loadedPings.length);
+        renderUI();
+      }
+      await new Promise(r => setTimeout(r, 450));
+    }
+  })();
+
+  let totalBytes = 0;
+  const tStart = performance.now();
+  let winStart = tStart, winBytes = 0, lastEmit = tStart;
+  let finalMbps = null;
+
+  try {
+    const resp = await fetch(`https://speed.cloudflare.com/__down?bytes=${DOWNLOAD_BYTES}&r=${Math.random()}`, {
+      cache: "no-store",
+      signal,
+    });
+    const reader = resp.body.getReader();
+    while (!signal.aborted) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const n = value.byteLength;
+      totalBytes += n;
+      winBytes += n;
+      const now = performance.now();
+      if (now - lastEmit >= 140) {
+        const dtWin = Math.max((now - winStart) / 1000, 0.001);
+        const dtAll = Math.max((now - tStart) / 1000, 0.001);
+        const instMbps = (winBytes * 8) / (dtWin * 1_000_000);
+        const avgMbps = (totalBytes * 8) / (dtAll * 1_000_000);
+        state.liveMbps = Math.round((instMbps * 0.65 + avgMbps * 0.35) * 100) / 100;
+        state.dlMbps = Math.round(avgMbps * 100) / 100;
+        renderUI();
+        lastEmit = now;
+        if (now - winStart >= 500) { winBytes = 0; winStart = now; }
+      }
+      if (now - tStart >= 11000) { reader.cancel(); break; }
+    }
+    if (!signal.aborted && totalBytes > 0) {
+      const elapsed = Math.max((performance.now() - tStart) / 1000, 0.001);
+      finalMbps = Math.round(((totalBytes * 8) / (elapsed * 1_000_000)) * 100) / 100;
+    }
+  } catch {}
+  pingActive = false;
+  await pingLoop.catch(() => {});
+  return finalMbps;
+}
+
+const uploadPayload = new Uint8Array(UPLOAD_BYTES);
+
+function measureUpload(signal) {
+  return new Promise(resolve => {
+    const loadedPings = [];
+    let pingActive = true;
+    const pingLoop = (async () => {
+      while (pingActive && !signal.aborted) {
+        const p = await singlePing(signal);
+        if (p != null) {
+          loadedPings.push(p);
+          state.pingUl = Math.round(loadedPings.reduce((a, b) => a + b, 0) / loadedPings.length);
+          renderUI();
+        }
+        await new Promise(r => setTimeout(r, 450));
+      }
+    })();
+
+    const xhr = new XMLHttpRequest();
+    currentXhr = xhr;
+    const tStart = performance.now();
+    let lastLoaded = 0, winStart = tStart, lastEmit = tStart;
+    let totalLoaded = 0;
+
+    const finish = (ok) => {
+      pingActive = false;
+      currentXhr = null;
+      if (ok && totalLoaded > 0 && !signal.aborted) {
+        const elapsed = Math.max((performance.now() - tStart) / 1000, 0.001);
+        resolve(Math.round(((totalLoaded * 8) / (elapsed * 1_000_000)) * 100) / 100);
+      } else {
+        resolve(null);
+      }
+    };
+
+    xhr.upload.onprogress = (e) => {
+      if (signal.aborted) { xhr.abort(); return; }
+      const now = performance.now();
+      totalLoaded = e.loaded;
+      if (now - lastEmit >= 140) {
+        const dtWin = Math.max((now - winStart) / 1000, 0.001);
+        const dtAll = Math.max((now - tStart) / 1000, 0.001);
+        const instMbps = ((e.loaded - lastLoaded) * 8) / (dtWin * 1_000_000);
+        const avgMbps = (e.loaded * 8) / (dtAll * 1_000_000);
+        state.liveMbps = Math.round((instMbps * 0.65 + avgMbps * 0.35) * 100) / 100;
+        state.ulMbps = Math.round(avgMbps * 100) / 100;
+        renderUI();
+        lastEmit = now;
+        if (now - winStart >= 500) { lastLoaded = e.loaded; winStart = now; }
+      }
+    };
+    xhr.onload = () => finish(true);
+    xhr.onerror = () => finish(false);
+    xhr.onabort = () => finish(false);
+    xhr.timeout = 18000;
+    xhr.ontimeout = () => finish(totalLoaded > 0);
+    xhr.open("POST", `https://speed.cloudflare.com/__up?r=${Math.random()}`, true);
+    xhr.send(uploadPayload);
+  });
+}
+
+async function mainLoop() {
+  renderUI();
+  fetchMeta();
+
+  while (true) {
+    if (!continuous && !pendingMode) {
+      state.phase = "idle";
+      state.countdown = 0;
+      renderUI();
+      await sleep(500);
+      continue;
+    }
+
+    const runMode = pendingMode || loopMode;
+    pendingMode = null;
+    const ac = new AbortController();
+    currentAbort = ac;
+
+    // 1. Ping
+    state.phase = "ping";
+    state.countdown = 0;
+    renderUI();
+    const pIdle = await measureIdlePing(ac.signal);
+    if (ac.signal.aborted) continue;
+    state.pingIdle = pIdle;
+    renderUI();
+
+    let dl = null, ul = null;
+
+    // 2. Download
+    if (runMode === "both" || runMode === "download") {
+      state.phase = "download";
+      renderUI();
+      dl = await measureDownload(ac.signal);
+      if (ac.signal.aborted) continue;
+      if (dl != null) { state.dlMbps = dl; state.liveMbps = dl; }
+      renderUI();
+    }
+
+    // 3. Upload
+    if (runMode === "both" || runMode === "upload") {
+      state.phase = "upload";
+      renderUI();
+      ul = await measureUpload(ac.signal);
+      if (ac.signal.aborted) continue;
+      if (ul != null) { state.ulMbps = ul; state.liveMbps = ul; }
+      renderUI();
+    }
+
+    const now = new Date();
+    const timeStr = now.toTimeString().slice(0, 8);
+    const status = runMode === "download" ? (dl != null ? "DL" : "ERR")
+                 : runMode === "upload" ? (ul != null ? "UL" : "ERR")
+                 : (dl != null && ul != null ? "OK" : "ERR");
+
+    historyData.push({ fullTime: now.toISOString(), time: timeStr, ping: pIdle, dl, ul, status });
+    historyData = historyData.slice(-30);
+    try { localStorage.setItem("st_history", JSON.stringify(historyData)); } catch {}
+    renderUI();
+
+    if (continuous && intervalSec > 0 && !pendingMode) {
+      for (let sec = intervalSec; sec > 0; sec--) {
+        if (!continuous || intervalSec === 0 || pendingMode) break;
+        state.phase = "cooldown";
+        state.countdown = sec;
+        renderUI();
+        await sleep(1000);
+      }
+    }
+  }
+}
+
+mainLoop();
+</script>
+</body>
+</html>
